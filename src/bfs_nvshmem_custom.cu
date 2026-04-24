@@ -261,15 +261,15 @@ void run_bfs(int64_t root, int64_t* pred) {
 //user should change this function if another format (not standart CRS) used
 void get_edge_count_for_teps(int64_t* edge_visit_count) {
 	long i,j;
-	long edge_count=0;
+	int64_t edge_count=0;
 	for(i=0;i<g.nlocalverts;i++)
 		if(pred_glob[i]!=-1) {
 			for(j=g.rowstarts[i];j<g.rowstarts[i+1];j++)
 				if(COLUMN(j)<=VERTEX_TO_GLOBAL(my_pe(),i))
 					edge_count++;
 		}
-	aml_long_allsum(&edge_count);
-	*edge_visit_count=edge_count;
+
+	MPI_Allreduce(&edge_count, edge_visit_count, 1, MPI_INT64_T, MPI_SUM, MPI_COMM_WORLD);
 }
 
 //user provided function to initialize predecessor array to whatevere value user needs
