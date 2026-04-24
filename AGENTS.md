@@ -1,0 +1,70 @@
+# AGENTS.md
+
+Instructions for agents working in this Graph500 repository.
+
+## Project Layout
+
+- `src/` contains the MPI reference benchmark implementation and the main `Makefile`.
+- `generator/` contains the Graph500 graph generator.
+- `aml/` contains the Active Messages Library used by the MPI implementation.
+
+## Compile
+From the repository root:
+
+```sh
+make -C src
+```
+
+Expected binaries:
+- `src/graph500_reference_bfs`: runs the BFS kernel only.
+- `src/graph500_reference_bfs_sssp`: runs BFS and SSSP kernels.
+
+Clean generated binaries with:
+
+```sh
+make -C src clean
+```
+
+## Run The Benchmark
+
+Both binaries take `SCALE` and optional `edgefactor` arguments:
+
+```sh
+mpirun -np <ranks> ./src/graph500_reference_bfs <SCALE> [edgefactor]
+mpirun -np <ranks> ./src/graph500_reference_bfs_sssp <SCALE> [edgefactor]
+```
+
+Examples for a small local smoke test:
+
+```sh
+mpirun  --use-hwthread-cpus -np 8 --bind-to hwthread ./src/graph500_reference_bfs 14 16
+mpirun  --use-hwthread-cpus -np 8 --bind-to hwthread ./src/graph500_reference_bfs_sssp 14 16
+```
+
+`SCALE` is `log2(number_of_vertices)`. `edgefactor` defaults to `16` when omitted.
+
+## Check Correctness
+
+Correctness validation is enabled by default. A valid run prints Graph500 result fields such as `SCALE`, `NBFS`, `bfs  harmonic_mean_TEPS`, and validation timing fields such as `bfs  mean_validate`. The BFS+SSSP binary also prints `sssp ...` result and validation fields.
+
+If validation fails, rank 0 prints a message like `Validation failed for this BFS root; skipping rest.` or `Validation failed for this SSSP root; skipping rest.`, and the final output contains:
+
+```text
+No results printed for invalid run.
+```
+
+Do not set `SKIP_VALIDATION=1` when checking correctness. Use it only for performance-only runs where correctness has already been established.
+
+## Useful Environment Variables
+
+- `SKIP_VALIDATION=1`: disables BFS/SSSP validation. Do not use for correctness checks.
+- `SKIP_BFS=1`: with `graph500_reference_bfs_sssp`, skips the BFS phase and runs SSSP.
+- `TMPFILE=<filename>`: stores generated graph data using MPI file I/O instead of memory.
+- `REUSEFILE=1`: keeps/reuses files named by `TMPFILE`; the SSSP binary also uses `<filename>.weights`.
+- `VERBOSE=1`: enables some extra diagnostic messages while opening/reusing graph files.
+
+## Notes For Agents
+
+- Prefer small scales such as `12` or `14` for smoke tests; benchmark-scale runs can require substantial memory and time.
+- The code assumes power-of-two MPI sizing by default. See `README` and `src/README` before changing process counts or related macros.
+- Preserve validation unless the task is explicitly about performance-only benchmarking.

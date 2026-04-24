@@ -23,14 +23,14 @@ extern int64_t nbytes_sent,nbytes_rcvd;
 extern oned_csr_graph g;
 extern int qc,q2c;
 extern int* q1,*q2;
-extern int* rowstarts;
+extern unsigned int* rowstarts;
 extern int64_t* column,*pred_glob,visited_size;
 extern unsigned long * visited;
 #ifdef SSSP
 //global variables as those accesed by active message handler
 float *glob_dist;
 float glob_maxdelta, glob_mindelta; //range for current bucket
-float *weights;
+extern float *weights;
 volatile int lightphase;
 
 //Relaxation data type 
