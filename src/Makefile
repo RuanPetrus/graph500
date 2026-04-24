@@ -2,8 +2,7 @@ CFLAGS = -Drestrict=__restrict__ -O3 -DGRAPH_GENERATOR_MPI -DREUSE_CSR_FOR_VALID
 LDFLAGS = -lpthread
 MPICC = mpicc
 
-all: graph500_reference_bfs_sssp graph500_reference_bfs 
-#graph500_custom_bfs graph500_custom_bfs_sssp
+all: graph500_reference_bfs_sssp graph500_reference_bfs graph500_nvshmem_custom_bfs
 
 GENERATOR_SOURCES = ../generator/graph_generator.c ../generator/make_graph.c ../generator/splittable_mrg.c ../generator/utils.c
 SOURCES = main.c utils.c validate.c ../aml/aml.c
@@ -20,6 +19,17 @@ graph500_custom_bfs: bfs_custom.c $(SOURCES) $(HEADERS) $(GENERATOR_SOURCES) csr
 
 graph500_custom_bfs_sssp: bfs_custom.c sssp_custom.c $(SOURCES) $(HEADERS) $(GENERATOR_SOURCES) csr_reference.c
 	$(MPICC) $(CFLAGS) $(LDFLAGS) -o graph500_custom_bfs_sssp bfs_custom.c sssp_custom.c csr_reference.c $(SOURCES) $(GENERATOR_SOURCES) -lm
+
+CUDA_HOME    ?= /usr/local/cuda
+NVSHMEM_HOME ?= /opt/nvshmem
+MPI_HOME ?=  /usr/lib/x86_64-linux-gnu/openmpi
+NVCC    = $(CUDA_HOME)/bin/nvcc
+graph500_nvshmem_custom_bfs: bfs_nvshmem_custom_bfs.cu $(SOURCES) $(HEADERS) $(GENERATOR_SOURCES) csr_reference.c
+	$(NVCC) $(CFLAGS) -rdc=true \
+	-I$(NVSHMEM_HOME)/include -I$(MPI_HOME)/include \
+	-o graph500_nvshmem_custom_bfs \
+	bfs_nvshmem_custom_bfs.cu csr_reference.c $(SOURCES) $(GENERATOR_SOURCES) \
+	$(LDFLAGS) -L$(NVSHMEM_HOME)/lib -L$(MPI_HOME)/lib -lnvshmem_host -lnvshmem_device -lmpi -lm
 
 clean:
 	-rm -f graph500_*
