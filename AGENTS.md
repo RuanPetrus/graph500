@@ -41,7 +41,7 @@ Examples for a small local smoke test:
 ```sh
 mpirun  --use-hwthread-cpus -np 8 --bind-to hwthread ./src/graph500_reference_bfs 14 16
 mpirun  --use-hwthread-cpus -np 8 --bind-to hwthread ./src/graph500_reference_bfs_sssp 14 16
-CUDA_VISIBLE_DEVICES=0 NVSHMEM_BOOTSTRAP="mpi" mpirun --allow-run-as-root -n 1 -np 4 ./src/graph500_nvshmem_custom_bfs
+CUDA_VISIBLE_DEVICES=0 NVSHMEM_BOOTSTRAP="mpi" mpirun --allow-run-as-root -n 1 -np 4 ./src/graph500_nvshmem_custom_bfs 14 16
 ```
 
 `SCALE` is `log2(number_of_vertices)`. `edgefactor` defaults to `16` when omitted.
