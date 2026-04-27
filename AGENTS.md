@@ -71,3 +71,9 @@ Do not set `SKIP_VALIDATION=1` when checking correctness. Use it only for perfor
 - Prefer small scales such as `12` or `14` for smoke tests; benchmark-scale runs can require substantial memory and time.
 - The code assumes power-of-two MPI sizing by default. See `README` and `src/README` before changing process counts or related macros.
 - Preserve validation unless the task is explicitly about performance-only benchmarking.
+
+## Benchmarking
+Set `SKIP_VALIDATION=1` when running benchmark, `22` is the biggest scale to run local. The benchmark value to look for is the `bfs median_TEPS:`.
+```
+CUDA_VISIBLE_DEVICES=0 NVSHMEM_BOOTSTRAP="mpi" mpirun --allow-run-as-root -n 1 -np 1 ./src/graph500_nvshmem_custom_bfs 22 16
+```
