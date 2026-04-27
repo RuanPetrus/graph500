@@ -22,6 +22,8 @@
 #include "splittable_mrg.h"
 #include "graph_generator.h"
 
+extern int rank;
+
 #define CHECK_CUDA_GRAPHGEN(call) do { \
   cudaError_t err_ = (call); \
   if (err_ != cudaSuccess) { \
@@ -431,6 +433,14 @@ void generate_kronecker_range(
 #endif
 
   if (edge_count <= 0) return;
+
+  int device_count = 0;
+  CHECK_CUDA_GRAPHGEN(cudaGetDeviceCount(&device_count));
+  if (device_count <= 0) {
+    fprintf(stderr, "Rank %d: no CUDA devices available for graph generation\n", rank);
+    abort();
+  }
+  CHECK_CUDA_GRAPHGEN(cudaSetDevice(rank % device_count));
 
   mrg_seed(&state, seed);
 
