@@ -20,6 +20,7 @@ Expected binaries:
 - `src/graph500_reference_bfs_sssp`: runs BFS and SSSP kernels.
 
 - `src/graph500_nvshmem_custom_bfs`: runs the nvshmem version of BFS kernel only.
+- `src/graph500_nvshmem_custom_bfs_sssp`: runs the nvshmem BFS kernel and the custom nvshmem SSSP kernel.
 
 Clean generated binaries with:
 
@@ -42,6 +43,7 @@ Examples for a small local smoke test:
 mpirun  --use-hwthread-cpus -np 8 --bind-to hwthread ./src/graph500_reference_bfs 14 16
 mpirun  --use-hwthread-cpus -np 8 --bind-to hwthread ./src/graph500_reference_bfs_sssp 14 16
 CUDA_VISIBLE_DEVICES=0 NVSHMEM_BOOTSTRAP="mpi" mpirun --allow-run-as-root -n 1 -np 4 ./src/graph500_nvshmem_custom_bfs 14 16
+CUDA_VISIBLE_DEVICES=0 NVSHMEM_BOOTSTRAP="mpi" SKIP_BFS=1 mpirun --allow-run-as-root -n 1 -np 4 ./src/graph500_nvshmem_custom_bfs_sssp 14 16
 ```
 
 `SCALE` is `log2(number_of_vertices)`. `edgefactor` defaults to `16` when omitted.
@@ -61,7 +63,7 @@ Do not set `SKIP_VALIDATION=1` when checking correctness. Use it only for perfor
 ## Useful Environment Variables
 
 - `SKIP_VALIDATION=1`: disables BFS/SSSP validation. Do not use for correctness checks.
-- `SKIP_BFS=1`: with `graph500_reference_bfs_sssp`, skips the BFS phase and runs SSSP.
+- `SKIP_BFS=1`: with `graph500_reference_bfs_sssp` or `graph500_nvshmem_custom_bfs_sssp`, skips the BFS phase and runs SSSP only.
 - `TMPFILE=<filename>`: stores generated graph data using MPI file I/O instead of memory.
 - `REUSEFILE=1`: keeps/reuses files named by `TMPFILE`; the SSSP binary also uses `<filename>.weights`.
 - `VERBOSE=1`: enables some extra diagnostic messages while opening/reusing graph files.
@@ -76,4 +78,10 @@ Do not set `SKIP_VALIDATION=1` when checking correctness. Use it only for perfor
 Set `SKIP_VALIDATION=1` when running benchmark, `22` is the biggest scale to run local. The benchmark value to look for is the `bfs median_TEPS:`.
 ```
 CUDA_VISIBLE_DEVICES=0 NVSHMEM_BOOTSTRAP="mpi" mpirun --allow-run-as-root -n 1 -np 1 ./src/graph500_nvshmem_custom_bfs 22 16
+```
+
+For nvshmem SSSP-only benchmarks, set both `SKIP_BFS=1` and `SKIP_VALIDATION=1`. The benchmark value to look for is `sssp median_TEPS:`.
+
+```sh
+CUDA_VISIBLE_DEVICES=0 NVSHMEM_BOOTSTRAP="mpi" SKIP_BFS=1 SKIP_VALIDATION=1 mpirun --allow-run-as-root -n 1 -np 1 ./src/graph500_nvshmem_custom_bfs_sssp 22 16
 ```

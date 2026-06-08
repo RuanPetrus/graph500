@@ -32,14 +32,23 @@ extern int64_t *column;
 unsigned int *rowstarts;
 oned_csr_graph g;
 
-static unsigned int *nvshmem_rowstarts;
-static char *nvshmem_column;
-static int64_t *nvshmem_pred;
-static int *nvshmem_frontier[2];
-static int *nvshmem_frontier_count[2];
-static size_t max_nvshmem_rowstarts_count;
-static size_t max_nvshmem_column_bytes;
-static size_t max_nvshmem_nlocalverts;
+unsigned int *nvshmem_rowstarts;
+char *nvshmem_column;
+int64_t *nvshmem_pred;
+int *nvshmem_frontier[2];
+int *nvshmem_frontier_count[2];
+size_t max_nvshmem_rowstarts_count;
+size_t max_nvshmem_column_bytes;
+size_t max_nvshmem_nlocalverts;
+#ifdef SSSP
+float *nvshmem_weights;
+unsigned int *nvshmem_dist_bits;
+int *nvshmem_sssp_frontier[2];
+int *nvshmem_sssp_frontier_count[2];
+int *nvshmem_sssp_visited;
+int *nvshmem_sssp_pred_lock;
+size_t max_nvshmem_nlocaledges;
+#endif
 static int nvshmem_ready;
 
 #define CHECK_CUDA(call) do { \
@@ -176,9 +185,13 @@ void make_graph_data_structure(const tuple_graph* const tg) {
 	size_t local_rowstarts_count = g.nlocalverts + 1;
 	size_t local_column_bytes = BYTES_PER_VERTEX * g.nlocaledges;
 	size_t local_nlocalverts = g.nlocalverts;
+	size_t local_nlocaledges = g.nlocaledges;
 	MPI_Allreduce(&local_rowstarts_count, &max_nvshmem_rowstarts_count, 1, MPI_UNSIGNED_LONG, MPI_MAX, MPI_COMM_WORLD);
 	MPI_Allreduce(&local_column_bytes, &max_nvshmem_column_bytes, 1, MPI_UNSIGNED_LONG, MPI_MAX, MPI_COMM_WORLD);
 	MPI_Allreduce(&local_nlocalverts, &max_nvshmem_nlocalverts, 1, MPI_UNSIGNED_LONG, MPI_MAX, MPI_COMM_WORLD);
+#ifdef SSSP
+	MPI_Allreduce(&local_nlocaledges, &max_nvshmem_nlocaledges, 1, MPI_UNSIGNED_LONG, MPI_MAX, MPI_COMM_WORLD);
+#endif
 
 	NVSHMEM_MALLOC_OR_ABORT(nvshmem_rowstarts, max_nvshmem_rowstarts_count * sizeof(unsigned int));
 	NVSHMEM_MALLOC_OR_ABORT(nvshmem_column, max_nvshmem_column_bytes);
@@ -187,6 +200,16 @@ void make_graph_data_structure(const tuple_graph* const tg) {
 	NVSHMEM_MALLOC_OR_ABORT(nvshmem_frontier[1], max_nvshmem_nlocalverts * sizeof(int));
 	NVSHMEM_MALLOC_OR_ABORT(nvshmem_frontier_count[0], sizeof(int));
 	NVSHMEM_MALLOC_OR_ABORT(nvshmem_frontier_count[1], sizeof(int));
+#ifdef SSSP
+	NVSHMEM_MALLOC_OR_ABORT(nvshmem_weights, max_nvshmem_nlocaledges * sizeof(float));
+	NVSHMEM_MALLOC_OR_ABORT(nvshmem_dist_bits, max_nvshmem_nlocalverts * sizeof(unsigned int));
+	NVSHMEM_MALLOC_OR_ABORT(nvshmem_sssp_frontier[0], max_nvshmem_nlocalverts * sizeof(int));
+	NVSHMEM_MALLOC_OR_ABORT(nvshmem_sssp_frontier[1], max_nvshmem_nlocalverts * sizeof(int));
+	NVSHMEM_MALLOC_OR_ABORT(nvshmem_sssp_frontier_count[0], sizeof(int));
+	NVSHMEM_MALLOC_OR_ABORT(nvshmem_sssp_frontier_count[1], sizeof(int));
+	NVSHMEM_MALLOC_OR_ABORT(nvshmem_sssp_visited, max_nvshmem_nlocalverts * sizeof(int));
+	NVSHMEM_MALLOC_OR_ABORT(nvshmem_sssp_pred_lock, max_nvshmem_nlocalverts * sizeof(int));
+#endif
 
 	CHECK_CUDA(cudaMemset(nvshmem_rowstarts, 0, max_nvshmem_rowstarts_count * sizeof(unsigned int)));
 	CHECK_CUDA(cudaMemset(nvshmem_column, 0, max_nvshmem_column_bytes));
@@ -195,8 +218,21 @@ void make_graph_data_structure(const tuple_graph* const tg) {
 	CHECK_CUDA(cudaMemset(nvshmem_frontier[1], 0, max_nvshmem_nlocalverts * sizeof(int)));
 	CHECK_CUDA(cudaMemset(nvshmem_frontier_count[0], 0, sizeof(int)));
 	CHECK_CUDA(cudaMemset(nvshmem_frontier_count[1], 0, sizeof(int)));
+#ifdef SSSP
+	CHECK_CUDA(cudaMemset(nvshmem_weights, 0, max_nvshmem_nlocaledges * sizeof(float)));
+	CHECK_CUDA(cudaMemset(nvshmem_dist_bits, 0x7f, max_nvshmem_nlocalverts * sizeof(unsigned int)));
+	CHECK_CUDA(cudaMemset(nvshmem_sssp_frontier[0], 0, max_nvshmem_nlocalverts * sizeof(int)));
+	CHECK_CUDA(cudaMemset(nvshmem_sssp_frontier[1], 0, max_nvshmem_nlocalverts * sizeof(int)));
+	CHECK_CUDA(cudaMemset(nvshmem_sssp_frontier_count[0], 0, sizeof(int)));
+	CHECK_CUDA(cudaMemset(nvshmem_sssp_frontier_count[1], 0, sizeof(int)));
+	CHECK_CUDA(cudaMemset(nvshmem_sssp_visited, 0, max_nvshmem_nlocalverts * sizeof(int)));
+	CHECK_CUDA(cudaMemset(nvshmem_sssp_pred_lock, 0, max_nvshmem_nlocalverts * sizeof(int)));
+#endif
 	CHECK_CUDA(cudaMemcpy(nvshmem_rowstarts, g.rowstarts, local_rowstarts_count * sizeof(unsigned int), cudaMemcpyHostToDevice));
 	CHECK_CUDA(cudaMemcpy(nvshmem_column, g.column, local_column_bytes, cudaMemcpyHostToDevice));
+#ifdef SSSP
+	CHECK_CUDA(cudaMemcpy(nvshmem_weights, g.weights, local_nlocaledges * sizeof(float), cudaMemcpyHostToDevice));
+#endif
 	CHECK_CUDA(cudaDeviceSynchronize());
 	nvshmem_barrier_all();
 }
@@ -287,6 +323,40 @@ void clean_pred(int64_t* pred) {
 void free_graph_data_structure(void) {
 	if (nvshmem_ready) {
 		nvshmem_barrier_all();
+#ifdef SSSP
+		if (nvshmem_sssp_pred_lock != NULL) {
+			nvshmem_free(nvshmem_sssp_pred_lock);
+			nvshmem_sssp_pred_lock = NULL;
+		}
+		if (nvshmem_sssp_visited != NULL) {
+			nvshmem_free(nvshmem_sssp_visited);
+			nvshmem_sssp_visited = NULL;
+		}
+		if (nvshmem_sssp_frontier_count[1] != NULL) {
+			nvshmem_free(nvshmem_sssp_frontier_count[1]);
+			nvshmem_sssp_frontier_count[1] = NULL;
+		}
+		if (nvshmem_sssp_frontier_count[0] != NULL) {
+			nvshmem_free(nvshmem_sssp_frontier_count[0]);
+			nvshmem_sssp_frontier_count[0] = NULL;
+		}
+		if (nvshmem_sssp_frontier[1] != NULL) {
+			nvshmem_free(nvshmem_sssp_frontier[1]);
+			nvshmem_sssp_frontier[1] = NULL;
+		}
+		if (nvshmem_sssp_frontier[0] != NULL) {
+			nvshmem_free(nvshmem_sssp_frontier[0]);
+			nvshmem_sssp_frontier[0] = NULL;
+		}
+		if (nvshmem_dist_bits != NULL) {
+			nvshmem_free(nvshmem_dist_bits);
+			nvshmem_dist_bits = NULL;
+		}
+		if (nvshmem_weights != NULL) {
+			nvshmem_free(nvshmem_weights);
+			nvshmem_weights = NULL;
+		}
+#endif
 		if (nvshmem_frontier_count[1] != NULL) {
 			nvshmem_free(nvshmem_frontier_count[1]);
 			nvshmem_frontier_count[1] = NULL;
